@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lantern Tide — Seven Days of Fishing</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: #0a1e2e; overflow: hidden; }
+  body { font-family: system-ui, "Segoe UI", Roboto, sans-serif; color: #eaf4fa; }
+  #stage { position: absolute; left: 50%; top: 50%; width: 1280px; height: 720px;
+           transform-origin: center center; border-radius: 10px; overflow: hidden;
+           box-shadow: 0 24px 80px rgba(0,0,0,.55); background: #123; }
+  canvas#scene { position: absolute; inset: 0; display: block; }
+
+  /* ---- top HUD ---- */
+  #hud { position: absolute; left: 0; right: 0; top: 0; height: 66px; display: flex;
+         align-items: center; gap: 9px; padding: 8px 14px;
+         background: linear-gradient(180deg, rgba(7,28,42,.88), rgba(7,28,42,.62) 78%, transparent); }
+  #title { font-family: Georgia, "Times New Roman", serif; font-size: 25px; font-weight: 700;
+           letter-spacing: .4px; color: #ffe9b0; text-shadow: 0 2px 10px rgba(0,0,0,.5); white-space: nowrap; }
+  #title small { display: block; font-family: system-ui, sans-serif; font-size: 10px; font-weight: 700;
+                 letter-spacing: 2px; color: #9fd4ec; }
+  .stat { background: rgba(9,38,56,.78); border: 1px solid rgba(159,212,236,.35); border-radius: 12px;
+          padding: 5px 10px; min-width: 74px; text-align: center; }
+  .stat .k { font-size: 9.5px; font-weight: 800; letter-spacing: 1.3px; color: #9fd4ec; white-space: nowrap; }
+  .stat .v { font-size: 18px; font-weight: 900; line-height: 1.15; white-space: nowrap; }
+  .stat .v .coin { color: #ffd97a; }
+  #quotaBox { flex: 1; min-width: 170px; }
+  #quotaBar { height: 12px; border-radius: 7px; background: rgba(255,255,255,.16); overflow: hidden; margin-top: 3px; }
+  #quotaFill { height: 100%; width: 0%; border-radius: 7px;
+               background: linear-gradient(90deg, #57c785, #ffd97a); transition: width .45s ease; }
+  #lanterns { font-size: 19px; letter-spacing: 3px; }
+  .hudBtns { display: flex; gap: 8px; }
+  button { font: inherit; cursor: pointer; border: 1px solid rgba(159,212,236,.45);
+           background: rgba(13,52,74,.9); color: #eaf4fa; border-radius: 11px;
+           padding: 8px 11px; font-weight: 800; font-size: 13.5px; white-space: nowrap; }
+  button:hover { background: rgba(24,82,110,.95); }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary { background: linear-gradient(180deg, #ffb84d, #f08c2e); color: #3a2408; border-color: #ffd97a; }
+  button.primary:hover { background: linear-gradient(180deg, #ffc670, #ffa040); }
+  button .key { display: inline-block; background: rgba(255,255,255,.18); border-radius: 5px;
+                padding: 0 6px; margin-left: 6px; font-size: 12px; }
+
+  /* ---- spot picker + hint ---- */
+  #spots { position: absolute; left: 16px; top: 78px; display: flex; gap: 8px; }
+  #spots button { padding: 7px 12px; font-size: 13.5px; background: rgba(9,38,56,.78); }
+  #spots button.active { background: linear-gradient(180deg, #ffb84d, #f08c2e); color: #3a2408; border-color: #ffd97a; }
+  #spots button.locked { opacity: .72; }
+  #hint { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%);
+          background: rgba(7,28,42,.85); border: 1px solid rgba(159,212,236,.35);
+          padding: 9px 20px; border-radius: 999px; font-size: 16.5px; font-weight: 700;
+          white-space: nowrap; max-width: 1180px; }
+  #hint b { color: #ffd97a; }
+
+  /* ---- panels ---- */
+  #panelWrap { position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+               background: rgba(5,20,32,.44); }
+  #panelWrap.open { display: flex; }
+  .panel { background: linear-gradient(180deg, #10374e, #0b2a3e); border: 2px solid rgba(255,217,122,.55);
+           border-radius: 20px; padding: 24px 28px; box-shadow: 0 26px 70px rgba(0,0,0,.6);
+           max-width: 980px; max-height: 648px; overflow: hidden; }
+  .panel h2 { font-family: Georgia, serif; font-size: 31px; color: #ffe9b0; margin-bottom: 4px; }
+  .panel h3 { font-size: 15px; letter-spacing: 1.8px; color: #9fd4ec; margin: 14px 0 8px; }
+  .panel p { font-size: 16px; line-height: 1.45; color: #d7ecf6; }
+  .panel .row { display: flex; gap: 12px; align-items: center; }
+  .panel .foot { display: flex; gap: 10px; justify-content: flex-end; margin-top: 18px; }
+  .bigNum { font-size: 34px; font-weight: 900; color: #ffd97a; }
+  .muted { color: #9fc3d6; font-size: 14px; }
+  .badge { display: inline-block; padding: 2px 11px; border-radius: 999px; font-size: 13px;
+           font-weight: 900; letter-spacing: 1px; background: rgba(255,255,255,.12); }
+  .newBadge { background: #ffd97a; color: #3a2408; }
+
+  /* catch card */
+  #catchPanel { width: 560px; text-align: center; }
+  #catchPanel canvas { display: block; margin: 2px auto 0; }
+  #catchName { font-family: Georgia, serif; font-size: 36px; font-weight: 700; }
+  .catchStats { display: flex; justify-content: center; gap: 12px; margin: 12px 0 4px; }
+  .catchStats .stat { min-width: 112px; }
+  #basketLine { margin-top: 10px; font-size: 16.5px; font-weight: 800; color: #ffe9b0; }
+
+  /* shop + log */
+  #shopPanel, #logPanel { width: 940px; }
+  .shopGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 10px; }
+  .shopCard { background: rgba(255,255,255,.06); border: 1px solid rgba(159,212,236,.3);
+              border-radius: 14px; padding: 13px 15px; display: flex; gap: 12px; align-items: center; }
+  .shopCard .grow { flex: 1; }
+  .shopCard .name { font-size: 17.5px; font-weight: 900; }
+  .shopCard .blurb { font-size: 13.5px; color: #b9d9e8; line-height: 1.35; margin-top: 2px; }
+  .pips { letter-spacing: 3px; color: #ffd97a; font-size: 14px; }
+  .pips .off { color: rgba(255,255,255,.25); }
+  .dayTally { display: flex; gap: 12px; margin-top: 6px; }
+  .dayTally .stat { flex: 1; }
+  .logGrid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 9px; margin-top: 10px; }
+  .logCard { background: rgba(255,255,255,.06); border: 1px solid rgba(159,212,236,.28);
+             border-radius: 13px; padding: 7px 8px; text-align: center; }
+  .logCard canvas { display: block; margin: 0 auto; }
+  .logCard .name { font-weight: 900; font-size: 13.5px; margin-top: 2px; white-space: nowrap; }
+  .logCard .meta { font-size: 11.5px; color: #b9d9e8; line-height: 1.35; }
+  .logCard.unknown { opacity: .55; }
+  .helpKeys { display: grid; grid-template-columns: auto 1fr; gap: 7px 16px; font-size: 15.5px; margin-top: 10px; }
+  .helpKeys b { color: #ffd97a; text-align: right; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="scene" width="1280" height="720"></canvas>
+
+  <div id="hud">
+    <div id="title">Lantern Tide<small>SEVEN DAYS OF FISHING</small></div>
+    <div class="stat"><div class="k">DAY</div><div class="v" id="hudDay">1 / 7</div></div>
+    <div class="stat"><div class="k" id="hudWeatherK">CLEAR SKIES</div><div class="v" id="hudClock">06:00</div></div>
+    <div class="stat" id="quotaBox">
+      <div class="k" id="hudQuotaK">DAY'S QUOTA · 0 / 95 COINS</div>
+      <div id="quotaBar"><div id="quotaFill"></div></div>
+    </div>
+    <div class="stat"><div class="k">BASKET</div><div class="v" id="hudBasket">0 fish</div></div>
+    <div class="stat"><div class="k">COINS</div><div class="v"><span class="coin" id="hudCoins">25</span></div></div>
+    <div class="stat"><div class="k">LANTERNS</div><div class="v" id="lanterns"></div></div>
+    <div class="hudBtns">
+      <button id="btnLog">Catch Log<span class="key">L</span></button>
+      <button id="btnShop">Shop<span class="key">B</span></button>
+      <button id="btnHelp">Help<span class="key">H</span></button>
+      <button id="btnSound">Sound<span class="key">M</span></button>
+    </div>
+  </div>
+
+  <div id="spots"></div>
+  <div id="hint"></div>
+  <div id="panelWrap"><div id="panelHost"></div></div>
+</div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
